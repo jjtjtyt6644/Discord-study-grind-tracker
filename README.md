@@ -39,6 +39,7 @@ You also need the **Discord desktop app** running. Rich Presence doesn't work in
 - **Sessions past midnight** are split at 00:00, so each day gets its own time and today never shows 0h while you're locked in.
 - **"Still studying?"**: after 3 hours nonstop, it checks that you didn't forget the timer.
 - **Focus timer (Pomodoro)**: switch the Session card to **Focus** for timed rounds (25/5 by default, with a long break every 4). It has a countdown ring, a chime between phases, and keeps running with the window closed. Rounds count as study time. Change the lengths right on the card with the +/− steppers, or pick Classic 25/5, Deep 50/10, Flow 90/15 or Sprint 15/3.
+- **Every Steam game you own**: read straight from the Steam client on your PC (no API key or public profile needed): whatever Steam says you're playing, or any program running from a Steam game's folder. Tools like Wallpaper Engine don't count.
 - **Any game, not just Steam**: like Discord, Grind Tracker spots games you open from any launcher (Epic, Riot, Battle.net, emulators…) using Discord's own list of 10,000+ games. Opening a game while you're studying saves the session and switches you to gaming (turn it off in ⚙ Settings → **Games**). Not detected? Add any program in ⚙ Settings → **Games** and give it a name, or press **Not a game** on one that shouldn't count.
 - **Played today**: Steam time plus every detected game, without counting the same game twice. The game you're in right now shows under it with its icon and a live timer.
 - **Studying or Working**: flip the toggle at the top and the whole app (dashboard, quests, badges, notifications and your Discord card) says "worked" instead of "studied".
@@ -222,7 +223,8 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`):
 | `focus.js` | The focus (Pomodoro) timer: phases, rounds, auto-next |
 | `quests.js` | Daily quests: picking 3 per day, progress, quest XP and streak |
 | `notify.js` | Windows notifications and reminders (goal, budget heads-up, break, nudge, daily recap, weekly report) |
-| `games.js` | Game detection: Discord's public list of games (cached weekly) matched against running programs, plus your own programs |
+| `games.js` | Game detection: your own programs, Steam (via `steam-local.js`), then Discord's public list of games (cached weekly) matched by program path |
+| `steam-local.js` | Steam games from the Steam client on this PC: the running app ID, your libraries and game folders |
 | `vocab.js` | Studying/Working wording for the Discord card, quests, badges and notifications |
 | `public/` | Dashboard (`index.html`, `app.js`, themed dropdowns in `select.js`), Guide/About (`guide.html`, `about.html`, `pages.js`), background (`bg.js`), styles, and art |
 | `scripts/` | `make-logo.mjs` and `build-exe.mjs` |

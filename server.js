@@ -1033,7 +1033,9 @@ const routes = {
         g.ignore = g.ignore.filter((x) => x !== e);
       }
       if (body.games.removeCustom) g.custom = g.custom.filter((c) => c.exe !== String(body.games.removeCustom).toLowerCase());
-      if (body.games.addIgnore && exe(body.games.addIgnore)) g.ignore = [...new Set([...g.ignore, exe(body.games.addIgnore)])];
+      // "Not a game": an .exe, or steam:<appid> for a Steam app found without its program
+      const ignorable = (v) => exe(v) ?? (/^steam:d{1,10}$/.test(String(v ?? "")) ? String(v) : null);
+      if (body.games.addIgnore && ignorable(body.games.addIgnore)) g.ignore = [...new Set([...g.ignore, ignorable(body.games.addIgnore)])];
       if (body.games.removeIgnore) g.ignore = g.ignore.filter((x) => x !== String(body.games.removeIgnore).toLowerCase());
       setTimeout(scanGames, 100); // apply right away
     }

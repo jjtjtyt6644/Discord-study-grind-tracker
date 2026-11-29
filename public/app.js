@@ -328,12 +328,13 @@ function renderSteam(steam) {
   const now = $("now");
   // a game from another launcher (detected on your PC) shows here too while you play it
   const other = !p.currentGame && stats.game && stats.game.source !== "steam" ? stats.game : null;
+  const local = other?.source === "steam-local"; // a Steam game seen on this PC (wide Steam art, not an icon)
   const g = p.currentGame ?? other ?? steam.recent[0];
   const key = String(p.currentGame ? `live-${g.appid}` : other ? `pc-${other.name}` : `last-${g?.appid}`);
   if (now.dataset.key === key) return;
   now.dataset.key = key;
   now.classList.toggle("live", !!(p.currentGame || other));
-  now.classList.toggle("detected", !!other);
+  now.classList.toggle("detected", !!other && !local);
   if (!g) return now.replaceChildren(el("div", "empty", "No recent games."));
   const img = el("img");
   img.src = other ? (other.icon ?? "") : g.header;
@@ -341,7 +342,7 @@ function renderSteam(steam) {
   img.onerror = () => img.remove();
   if (other && !other.icon) img.remove();
   const cap = el("div", "cap");
-  cap.append(el("small", null, p.currentGame ? "● NOW PLAYING" : other ? "● NOW PLAYING · NOT ON STEAM" : "LAST PLAYED"), document.createTextNode(g.name));
+  cap.append(el("small", null, p.currentGame || local ? "● NOW PLAYING" : other ? "● NOW PLAYING · NOT ON STEAM" : "LAST PLAYED"), document.createTextNode(g.name));
   now.replaceChildren(...(other && !other.icon ? [] : [img]), cap);
 }
 
@@ -1786,7 +1787,7 @@ function renderSettings(full = false) {
   $("gDetect").checked = gs.detect !== false;
   $("gEndStudy").checked = gs.endStudy !== false;
   $("gDbInfo").textContent = gs.games
-    ? `Watching for ${gs.games.toLocaleString()} games from Discord's list (updated ${ago(gs.updatedAt)}), plus your own programs.`
+    ? `Watching for ${gs.steamGames ? `your ${gs.steamGames} installed Steam game${gs.steamGames === 1 ? "" : "s"}, ` : ""}${gs.games.toLocaleString()} games from Discord's list (updated ${ago(gs.updatedAt)}), plus your own programs.`
     : "Downloading Discord's game list… (needs internet once; it's cached after that)";
   renderGameNow(gs);
   renderProgList("gCustom", gs.custom ?? [], (c) => [c.name, c.exe], (c) => saveSetting({ games: { removeCustom: c.exe } }), "No programs added yet.");
@@ -2107,7 +2108,7 @@ function renderGameNow(gs) {
   if (d.icon) ic.append(Object.assign(el("img"), { src: d.icon, alt: "" }));
   else ic.textContent = d.name.slice(0, 1);
   const txt = el("div", "ng-txt");
-  txt.append(el("small", null, d.source === "custom" ? "Playing now · your program" : "Playing now · detected"), el("b", null, d.name), el("small", "mono", d.exe));
+  txt.append(el("small", null, d.source === "custom" ? "Playing now · your program" : d.source === "steam-local" ? "Playing now · Steam" : "Playing now · detected"), el("b", null, d.name), el("small", "mono", d.exe));
   const ignore = el("button", "btn-ghost", "Not a game");
   ignore.type = "button";
   ignore.title = `Ignore ${d.exe} from now on`;

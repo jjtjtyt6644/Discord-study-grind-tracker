@@ -6,6 +6,8 @@
 // not every .NET program), so a match needs the running program's real path to end with it.
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createSteamLocal } from "./steam-local.js";
 
 const DB_URL = "https://discord.com/api/v9/applications/detectable";
 const DB_VERSION = 2; // bump when the cached format changes
@@ -88,6 +90,7 @@ export function createGameDetector({ cacheFile, getSettings }) {
   const pathCache = new Map(); // pid -> full path ("" = unknown); a process's path never changes
   let loading = null;
   let lastRunning = []; // every program seen by the last scan (auto-start studying reads this too)
+  const steam = createSteamLocal({ typesFile: path.join(path.dirname(cacheFile), "steam-apps.json") });
 
   async function refresh() {
     try {
@@ -129,7 +132,6 @@ export function createGameDetector({ cacheFile, getSettings }) {
     if (!db) await loading;
   }
 
-  /** The game that's running now ({ name, exe, icon, source }) or null. Your own programs win over the list. */
   // Which game (if any) this running program is. With its path known, Discord's folder part must
   // match (".../tmodloader/dotnet/6.0.0/dotnet.exe"). Without one (protected processes hide it), only
   // names that belong to exactly one game and aren't a bundled runtime count.
@@ -143,22 +145,37 @@ export function createGameDetector({ cacheFile, getSettings }) {
     return entries[0];
   }
 
-  /** The game that's running now ({ name, exe, icon, source }) or null. Your own programs win over the list. */
+  // full paths for these processes (only new ones are looked up; a process's path never changes)
+  async function pathsOf(list) {
+    const unknown = list.filter((p) => !pathCache.has(p.pid)).map((p) => p.pid);
+    for (const [pid, path] of await processPaths(unknown)) pathCache.set(pid, path);
+    return pathCache;
+  }
+
+  /**
+   * The game that's running now ({ name, exe, icon, source }) or null. In order: your own programs,
+   * Steam (what the Steam client says you're playing, or a program from a Steam game's folder),
+   * then Discord's list.
+   */
   async function scan() {
     const s = getSettings();
     const procs = await listProcesses();
     lastRunning = [...new Set(procs.map((p) => p.exe))];
     if (s.detect === false) return null;
-    await ensureDb();
+    const live = new Set(procs.map((p) => p.pid));
+    for (const pid of pathCache.keys()) if (!live.has(pid)) pathCache.delete(pid);
     const ignore = new Set((s.ignore ?? []).map((x) => x.toLowerCase()));
     const custom = new Map((s.custom ?? []).map((c) => [c.exe.toLowerCase(), c.name]));
     for (const exe of lastRunning) if (custom.has(exe) && !ignore.has(exe)) return { name: custom.get(exe), exe, icon: null, source: "custom" };
 
+    // one path lookup for everything that might be a game (Steam folders or Discord's list)
+    await Promise.all([ensureDb(), steam.ready().catch(() => {})]);
+    await pathsOf(procs.filter((p) => !ignore.has(p.exe) && (db?.[p.exe] || steam.wants(p.exe))));
+
+    const fromSteam = await steam.detect(procs, pathsOf, ignore).catch(() => null);
+    if (fromSteam) return fromSteam;
+
     const cands = procs.filter((p) => db?.[p.exe] && !ignore.has(p.exe));
-    const live = new Set(procs.map((p) => p.pid));
-    for (const pid of pathCache.keys()) if (!live.has(pid)) pathCache.delete(pid);
-    const unknown = cands.filter((p) => !pathCache.has(p.pid)).map((p) => p.pid);
-    for (const [pid, path] of await processPaths(unknown)) pathCache.set(pid, path);
     for (const p of cands) {
       const hit = identify(p.exe, pathCache.get(p.pid));
       if (hit) return { name: hit.name, icon: hit.icon, exe: p.exe, source: "detected" };
@@ -179,5 +196,5 @@ export function createGameDetector({ cacheFile, getSettings }) {
     return { apps, other: running.filter((e) => ok(e) && !shown.has(e)).sort() };
   }
 
-  return { scan, candidates, running: () => lastRunning, info: () => ({ games: gameCount, updatedAt }) };
+  return { scan, candidates, running: () => lastRunning, info: () => ({ games: gameCount, updatedAt, ...steam.info() }) };
 }
